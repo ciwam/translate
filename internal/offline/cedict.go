@@ -65,6 +65,29 @@ func parseCedict() {
 			if def == "" {
 				continue
 			}
+			// A definition may itself be "; "-joined — take the first
+			// sense only so zh→en output stays a word, not a sentence.
+			if i := strings.Index(def, ";"); i > 0 {
+				def = strings.TrimSpace(def[:i])
+			}
+			// Skip "see ..." cross-references: they point at another
+			// entry and can carry pinyin/traditional junk.
+			if strings.HasPrefix(strings.ToLower(def), "see ") {
+				continue
+			}
+			// Strip parenthetical remarks ("(may refer to...)",
+			// "(computing)"): notes, not the word.
+			for {
+				o := strings.IndexByte(def, '(')
+				cl := strings.IndexByte(def, ')')
+				if o < 0 || cl < o {
+					break
+				}
+				def = strings.TrimSpace(def[:o] + def[cl+1:])
+			}
+			if def == "" {
+				continue
+			}
 			low := strings.ToLower(def)
 			cedictEn[low] = append(cedictEn[low], simp)
 			if _, exists := cedictZh[simp]; !exists {
