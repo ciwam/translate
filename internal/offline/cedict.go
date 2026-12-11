@@ -103,6 +103,8 @@ func ensureCedict() {
 
 // CedictLookupEn translates an English word/phrase to Simplified Chinese
 // via CC-CEDICT. Returns the first matching variant ("" when absent).
+// Sense disambiguation without context is out of scope for the offline
+// fallback — an imperfect but structure-preserving answer is the goal.
 func CedictLookupEn(text string) string {
 	ensureCedict()
 	variants := cedictEn[strings.ToLower(strings.TrimSpace(text))]
