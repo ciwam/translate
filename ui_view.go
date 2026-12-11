@@ -254,17 +254,24 @@ func (a *app) mainContent(c *ui.Context, t *ui.Theme) {
 		ui.Text(c, "").Grow(1)
 	})
 
-	// Result card (grows, streams, follows the bottom). Comfortable reading:
-	// 14px with 1.6 line height, close to native macOS reading text.
-	ui.Scroll(c).TrackScroll(&a.resultScroll).Grow(1).Children(func() {
-		ui.Column(c).Fill().Children(func() {
-			out := a.output
-			if out == "" && a.phase == 0 {
-				ui.Text(c, "译文会显示在这里").FontSize(13).TextColor(t.TextMuted).LineHeight(1.6)
-			} else {
-				ui.Text(c, out).FontSize(14).LineHeight(1.6)
-			}
-		})
+	// Result card: a bordered container matching the input card above —
+	// Surface fill, hairline border, rounded corners, inner padding. The
+	// stream renders inside it.
+	ui.Scroll(c).TrackScroll(&a.resultScroll).Grow(1).
+			Background(t.Surface).
+			Border(1, t.Border).
+			Radius(8).
+			Padding(12).
+			Children(func() {
+			ui.Column(c).Fill().Children(func() {
+				out := a.output
+				if out == "" && a.phase == 0 {
+					ui.Text(c, "译文会显示在这里").
+						FontSize(13).TextColor(t.TextMuted).LineHeight(1.6)
+				} else {
+					ui.Text(c, out).FontSize(14).LineHeight(1.6)
+				}
+			})
 	})
 
 	// Bottom bar: target language + primary action — mirrors the log

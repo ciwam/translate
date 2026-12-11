@@ -24,16 +24,21 @@ func (a *app) logView(c *ui.Context) {
 		ui.Text(c, "").Grow(1)
 	})
 
-	// Body card.
-	ui.Scroll(c).TrackScroll(&a.logScroll).Grow(1).Children(func() {
-		ui.Column(c).Fill().Children(func() {
-			if text == "" {
-				ui.Text(c, "暂无日志 — 翻译一次后这里会显示完整流程").
-					FontSize(13).TextColor(t.TextMuted).LineHeight(1.6)
-			} else {
-				ui.Text(c, text).FontSize(12).LineHeight(1.5)
-			}
-		})
+	// Body card: bordered container matching the translate page's cards.
+	ui.Scroll(c).TrackScroll(&a.logScroll).Grow(1).
+			Background(t.Surface).
+			Border(1, t.Border).
+			Radius(8).
+			Padding(12).
+			Children(func() {
+			ui.Column(c).Fill().Children(func() {
+				if text == "" {
+					ui.Text(c, "暂无日志 — 翻译一次后这里会显示完整流程").
+						FontSize(13).TextColor(t.TextMuted).LineHeight(1.6)
+				} else {
+					ui.Text(c, text).FontSize(12).LineHeight(1.5)
+				}
+			})
 	})
 
 	// Bottom bar: utilities left, hint right — mirrors the translate page.
