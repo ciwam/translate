@@ -206,18 +206,24 @@ func (a *app) view(c *ui.Context) {
 
 func (a *app) mainContent(c *ui.Context, t *ui.Theme) {
 
-	// Debounce: schedule a frame for when auto-translate should fire, then
-	// start the translation on that frame. Arms on source edits; a new edit
-	// before the delay re-arms.
-	// AutoFocus puts the caret in the input box on launch and whenever the
-	// window regains focus with nothing else focused — the input box is the
-	// app's primary target.
-	if ui.TextArea(c, &a.source).Placeholder("输入要翻译的文本…").Height(110).
-		FontSize(13).LineHeight(1.5).AutoFocus().Changed() {
-		a.lastEditAt = time.Now()
-		a.editArmed = true
-		c.After(autoTranslateDelay)
-	}
+	// Page header: title left, 设置 right — same row anatomy as the log
+	// page so the two pages read as one app.
+	ui.Row(c).Gap(10).AlignItems(ui.Center).Height(32).Children(func() {
+		ui.Text(c, "翻译").Bold().FontSize(15)
+		ui.Text(c, "").Grow(1)
+		if ui.Button(c, "设置").Clicked() {
+			a.openSettings()
+		}
+	})
+
+	// Source input card.
+	ui.TextArea(c, &a.source).Placeholder("输入要翻译的文本…").Height(110).
+		FontSize(13).LineHeight(1.5).AutoFocus().
+		OnChange(func() {
+			a.lastEditAt = time.Now()
+			a.editArmed = true
+			c.After(autoTranslateDelay)
+		})
 	if a.editArmed && time.Since(a.lastEditAt) >= autoTranslateDelay {
 		a.editArmed = false
 		if a.phase == 0 {
@@ -261,7 +267,8 @@ func (a *app) mainContent(c *ui.Context, t *ui.Theme) {
 		})
 	})
 
-	// Bottom bar: target language + actions.
+	// Bottom bar: target language + primary action — mirrors the log
+	// page's bottom bar (left utilities, right main action).
 	ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 		langs := make([]string, 0, provider.TargetCount()+1)
 		langs = append(langs, autoTargetName)
@@ -280,9 +287,6 @@ func (a *app) mainContent(c *ui.Context, t *ui.Theme) {
 			}
 		}
 		ui.Text(c, "").Grow(1)
-		if ui.Button(c, "设置").Clicked() {
-			a.openSettings()
-		}
 		if a.output != "" {
 			if ui.PrimaryButton(c, "复制结果").Clicked() {
 				c.WriteClipboard(a.output)
@@ -319,6 +323,7 @@ func (a *app) settingsView(c *ui.Context) {
 	}
 	if ui.Modal(c, &a.showSettings, func() {
 		ui.Column(c).Gap(14).Padding(20).Width(440).Children(func() {
+			// Title row mirrors the page headers.
 			ui.Text(c, "设置").Bold().FontSize(15)
 
 			// Model section.
@@ -350,10 +355,12 @@ func (a *app) settingsView(c *ui.Context) {
 			// Glossary section.
 			ui.Column(c).Gap(8).Children(func() {
 				ui.Text(c, "术语词典（每行一条：术语 = 翻译）").FontSize(12).TextColor(c.Theme().TextMuted)
-				ui.TextArea(c, &a.glossaryText).Height(120)
+				ui.TextArea(c, &a.glossaryText).Height(120).FontSize(13).LineHeight(1.5)
 			})
 
-			ui.Row(c).Gap(8).Children(func() {
+			// Bottom bar: utilities left, main actions right — same anatomy
+			// as the page action bars.
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 				if ui.Button(c, "查看日志").Clicked() {
 					a.showSettings = false
 					a.tab = 1
