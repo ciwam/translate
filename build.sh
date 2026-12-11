@@ -26,9 +26,10 @@ usage() {
   help    显示本帮助
 
 选项（须跟在命令后）:
-  --cases                          打包前先跑翻译用例集（全部）
+  --cases                          打包前先跑翻译用例集（模型翻译）
+  --cases-offline                  打包前先跑翻译用例集（离线词典，无需 Key）
   --cases-args "<参数>"            传给 translate-cases 的参数
-                                   （如 "-case paren1,log1 -provider hunyuan-mt"）
+                                   （如 "-case paren1,log1"）
 
 translate-cases 与桌面应用走同一条管线代码（internal/pipeline），
 测试效果与打包出的桌面应用一致。Key 经环境变量
@@ -54,10 +55,9 @@ build_cases() {
 run_cases() {
     local extra="${1:-}"
     echo "==> 翻译质量用例集"
-    if [ -z "${TRANSLATE_API_KEY:-}" ] && ! env | grep -q "^TRANSLATE_API_KEY_"; then
-        echo "错误：缺少 TRANSLATE_API_KEY / TRANSLATE_API_KEY_* 环境变量，无法跑用例集" >&2
-        echo "      导出示例: export TRANSLATE_API_KEY_HUNYUAN_MT=<key>" >&2
-        exit 1
+    if [ "$cases_offline" = 1 ]; then
+        extra="-offline $extra"
+        echo "==> （离线词典模式，不调用模型）"
     fi
     # shellcheck disable=SC2086
     "$CASES_BIN" $extra
@@ -69,11 +69,16 @@ shift || true
 
 # Parse options after the command.
 run_cases_flag=0
+cases_offline=0
 cases_args=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --cases)
             run_cases_flag=1
+            ;;
+        --cases-offline)
+            run_cases_flag=1
+            cases_offline=1
             ;;
         --cases-args)
             shift

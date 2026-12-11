@@ -34,28 +34,35 @@ type testCase struct {
 	desc   string
 	target int
 	text   string
+	// noOffline marks sentence/long-text cases the offline dictionary
+	// can't translate (word/short-phrase lookup only). They are SKIPPED
+	// in -offline mode instead of counted as failures.
+	noOffline bool
 }
 
 var cases = []testCase{
 	{
-		id:     "paren1",
-		desc:   "括号短语（词边缘括号曾误掩码，回归用例）",
-		target: int(provider.Chinese),
-		text:   "Name is too long (maximum is 40 characters)",
+		id:        "paren1",
+		noOffline: true,
+		desc:      "括号短语（词边缘括号曾误掩码，回归用例）",
+		target:    int(provider.Chinese),
+		text:      "Name is too long (maximum is 40 characters)",
 	},
 	{
-		id:     "prose1",
-		desc:   "英文短文（纯散文，技术博客风）",
-		target: int(provider.Chinese),
+		id:        "prose1",
+		noOffline: true,
+		desc:      "英文短文（纯散文，技术博客风）",
+		target:    int(provider.Chinese),
 		text: "Distributed tracing helps engineers follow a single request as it " +
 			"travels across services. When latency spikes, the trace reveals which " +
 			"hop added the delay, turning guesswork into evidence. Most teams adopt " +
 			"it only after a painful outage that a dashboard alone could not explain.",
 	},
 	{
-		id:     "log1",
-		desc:   "构建日志（cmake/make，路径+目标名+错误码）",
-		target: int(provider.Chinese),
+		id:        "log1",
+		noOffline: true,
+		desc:      "构建日志（cmake/make，路径+目标名+错误码）",
+		target:    int(provider.Chinese),
 		text: "[2026-09-16 10:02:11] ERROR: /Users/ciwang/proj/main.cpp:42: " +
 			"undefined reference to `vtable for Widget' in Debug/libgui.a\n" +
 			"make[2]: *** [CMakeFiles/app.dir/build.make:113: app] Error 1\n" +
@@ -63,42 +70,47 @@ var cases = []testCase{
 			"Warning: deprecated conversion from string constant to 'char*'",
 	},
 	{
-		id:     "log2",
-		desc:   "运维日志（nginx upstream 超时，键值对混排）",
-		target: int(provider.Chinese),
+		id:        "log2",
+		noOffline: true,
+		desc:      "运维日志（nginx upstream 超时，键值对混排）",
+		target:    int(provider.Chinese),
 		text: "Sep 16 02:14:03 web-1 nginx[812]: upstream timed out (110: Connection " +
 			"timed out) while reading response header from upstream, client: " +
 			"10.0.3.17, server: api.internal:443, request: \"GET /v2/health " +
 			"HTTP/1.1\", upstream: \"http://127.0.0.1:8080/v2/health\"",
 	},
 	{
-		id:     "err1",
-		desc:   "调试报错（运行时异常堆栈 + 编译器提示）",
-		target: int(provider.Chinese),
+		id:        "err1",
+		noOffline: true,
+		desc:      "调试报错（运行时异常堆栈 + 编译器提示）",
+		target:    int(provider.Chinese),
 		text: "TypeError: Cannot read properties of undefined (reading 'map')\n" +
 			"    at UserList (src/components/UserList.tsx:23:19)\n" +
 			"Expected 3 arguments, but got 2. Did you forget to pass the callback?",
 	},
 	{
-		id:     "short1",
-		desc:   "短句（回显风险）+ 含 sudo 命令",
-		target: int(provider.Chinese),
+		id:        "short1",
+		noOffline: true,
+		desc:      "短句（回显风险）+ 含 sudo 命令",
+		target:    int(provider.Chinese),
 		text: "Build succeeded. 0 warnings, 3 tests failed.\n" +
 			"Permission denied. Try 'sudo chown -R $(whoami) ./node_modules'",
 	},
 	{
-		id:     "readme1",
-		desc:   "README 混排（散文行 + 命令行 + 配置说明）",
-		target: int(provider.Chinese),
+		id:        "readme1",
+		noOffline: true,
+		desc:      "README 混排（散文行 + 命令行 + 配置说明）",
+		target:    int(provider.Chinese),
 		text: "Install the dependencies first, then start the dev server on port 8080.\n" +
 			"npm install && npm run dev\n" +
 			"The config file ~/.config/app/settings.json accepts a `log_level` " +
 			"field (debug | info | warn).",
 	},
 	{
-		id:     "log3",
-		desc:   "Flutter 构建警告日志（KGP 迁移警告，长 URL/插件列表/相似行/缩进块）",
-		target: int(provider.Chinese),
+		id:        "log3",
+		noOffline: true,
+		desc:      "Flutter 构建警告日志（KGP 迁移警告，长 URL/插件列表/相似行/缩进块）",
+		target:    int(provider.Chinese),
 		text: "WARNING: Your Android app project: app located at: " +
 			"/Users/wangs/dev/code/phos/android/app/build.gradle.kts\n" +
 			"applies the Kotlin Gradle Plugin, which will cause build failures " +
@@ -136,16 +148,36 @@ var cases = []testCase{
 			"         To avoid this, use --strip to remove it.",
 	},
 	{
-		id:     "auto1",
-		desc:   "中英互译：英文输入自动译中",
-		target: int(provider.AutoBidirectional),
-		text:   "The deployment failed because the health check endpoint returned 503.",
+		id:        "auto1",
+		noOffline: true,
+		desc:      "中英互译：英文输入自动译中",
+		target:    int(provider.AutoBidirectional),
+		text:      "The deployment failed because the health check endpoint returned 503.",
 	},
 	{
-		id:     "auto2",
-		desc:   "中英互译：中文输入自动译英",
-		target: int(provider.AutoBidirectional),
-		text:   "部署失败，因为健康检查端点返回了 503。",
+		id:     "offline1",
+		desc:   "离线词典：英文单词（内置词表）",
+		target: int(provider.Chinese),
+		text:   "apple",
+	},
+	{
+		id:     "offline2",
+		desc:   "离线词典：中文单词（内置词表反向）",
+		target: int(provider.English),
+		text:   "文件",
+	},
+	{
+		id:     "offline3",
+		desc:   "离线词典：英文短语（CC-CEDICT 逐词）",
+		target: int(provider.Chinese),
+		text:   "deployment failed",
+	},
+	{
+		id:        "auto2",
+		noOffline: true,
+		desc:      "中英互译：中文输入自动译英",
+		target:    int(provider.AutoBidirectional),
+		text:      "部署失败，因为健康检查端点返回了 503。",
 	},
 }
 
@@ -155,6 +187,7 @@ func main() {
 	prov := flag.String("provider", "hunyuan-mt", strings.Join(providerNames, " | "))
 	caseFilter := flag.String("case", "", "只跑指定 id 的用例（逗号分隔）")
 	verbose := flag.Bool("verbose", false, "打印每次翻译的完整管线日志")
+	offline := flag.Bool("offline", false, "用离线词典跑用例（不调用模型，无需 API Key）")
 	flag.Parse()
 
 	idx := -1
@@ -168,11 +201,14 @@ func main() {
 		fmt.Fprintf(os.Stderr, "未知 provider %q（可选 %s）\n", *prov, strings.Join(providerNames, " / "))
 		os.Exit(2)
 	}
-	key := resolveKey(*prov)
-	if key == "" {
-		fmt.Fprintf(os.Stderr, "缺少环境变量 TRANSLATE_API_KEY_%s 或 TRANSLATE_API_KEY（Key 不落盘）\n",
-			strings.ToUpper(strings.ReplaceAll(*prov, "-", "_")))
-		os.Exit(2)
+	key := ""
+	if !*offline {
+		key = resolveKey(*prov)
+		if key == "" {
+			fmt.Fprintf(os.Stderr, "缺少环境变量 TRANSLATE_API_KEY_%s 或 TRANSLATE_API_KEY（Key 不落盘）\n",
+				strings.ToUpper(strings.ReplaceAll(*prov, "-", "_")))
+			os.Exit(2)
+		}
 	}
 
 	var want map[string]bool
@@ -188,11 +224,21 @@ func main() {
 		os.Exit(2)
 	}
 
-	fmt.Printf("# provider=%s cases=%v\n", *prov, len(cases))
+	mode := "model"
+	if *offline {
+		mode = "offline"
+	}
+	fmt.Printf("# provider=%s mode=%s cases=%v\n", *prov, mode, len(cases))
 	adapter := provider.New(provider.Provider(idx))
 	failed := 0
+	skipped := 0
 	for _, tc := range cases {
 		if want != nil && !want[tc.id] {
+			continue
+		}
+		if *offline && tc.noOffline {
+			skipped++
+			fmt.Printf("== %s | %s  [跳过：超出离线词典能力]\n", tc.id, tc.desc)
 			continue
 		}
 		var log *pipeline.Logger
@@ -204,6 +250,7 @@ func main() {
 			Provider: idx,
 			Target:   tc.target,
 			APIKey:   key,
+			Offline:  *offline,
 			Log:      log,
 		}, tc.text, adapter, nil, nil)
 		elapsed := time.Since(start).Milliseconds()
@@ -223,7 +270,8 @@ func main() {
 	if want != nil {
 		total = countFiltered(want)
 	}
-	fmt.Printf("\n# %d/%d 通过\n", total-failed, total)
+	total -= skipped
+	fmt.Printf("\n# %d/%d 通过（离线跳过 %d 个句子级用例）\n", total-failed, total, skipped)
 	if failed > 0 {
 		os.Exit(1)
 	}
