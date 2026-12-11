@@ -232,3 +232,172 @@ func builtinEn(low string) string {
 	}
 	return ""
 }
+
+// TranslateLine is the offline fallback for a single line of text: it
+// keeps protected/technical tokens verbatim (paths, numbers, code), and
+// translates translatable segments through the dictionaries. Segments
+// with no dictionary hit stay in the original language — the result is a
+// best-effort mixed translation, never a failure. This is the offline
+// safety net when the model is unreachable. toEnglish: translate CJK
+// runs to English (Chinese source); false translates ASCII words to
+// Chinese (English source).
+func TranslateLine(line string, toEnglish bool) string {
+	// Split by whitespace: a whitespace-delimited token containing "/" or
+	// "." (paths, URLs, file names, versions) is technical as a whole and
+	// stays verbatim — translating its sub-words would corrupt
+	// "/var/log/app.log" into "/var/日志/app.日志".
+	var b strings.Builder
+	for _, w := range strings.Fields(line) {
+		if toEnglish {
+			// CJK token: walk with longest-match translation.
+			if isCJKWord(w) {
+				b.WriteString(translateCJKRun(w))
+			} else {
+				b.WriteString(w) // ASCII/punct in zh→en: keep (labels, code)
+			}
+			b.WriteByte(' ')
+			continue
+		}
+		// en→zh: paths/versions/numbers stay verbatim.
+		if strings.ContainsAny(w, "/.") || IsProtected(w) {
+			b.WriteString(w)
+			b.WriteByte(' ')
+			continue
+		}
+		for i, n := 0, len(w); i < n; {
+			c := w[i]
+			if c >= 0x80 {
+				_, size := decodeRune(w[i:])
+				b.WriteString(w[i : i+size])
+				i += size
+				continue
+			}
+			if isWordByte(c) {
+				s2 := i
+				for i < n && isWordByte(w[i]) {
+					i++
+				}
+				tok := w[s2:i]
+				low := strings.ToLower(tok)
+				if stopwords[low] || len(low) == 1 {
+					b.WriteString(tok)
+					continue
+				}
+				if v := lookupWord(low); v != "" {
+					b.WriteString(v)
+				} else if strings.HasSuffix(low, "s") && len(low) > 3 {
+					if v := lookupWord(low[:len(low)-1]); v != "" {
+						b.WriteString(v)
+					} else {
+						b.WriteString(tok) // unknown: keep
+					}
+				} else {
+					b.WriteString(tok) // unknown: keep
+				}
+				continue
+			}
+			b.WriteByte(c)
+			i++
+		}
+		b.WriteByte(' ')
+	}
+	return strings.TrimRight(b.String(), " ")
+}
+
+// decodeRune returns the first rune and its byte size.
+func decodeRune(s string) (rune, int) {
+	for i, r := range s {
+		_ = i
+		return r, len(string(r))
+	}
+	return 0, 0
+}
+
+// lookupZh translates a CJK run via user glossary then CC-CEDICT,
+// trying progressively shorter prefixes (CJK runs may span words the
+// dictionary knows individually).
+func lookupZh(run string) string {
+	userMu.RLock()
+	v, ok := userZh[run]
+	userMu.RUnlock()
+	if ok {
+		return v
+	}
+	if v := zh2en[run]; v != "" {
+		return v
+	}
+	return CedictLookupZh(run)
+}
+
+func isWordByte(c byte) bool {
+	return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' ||
+		c >= '0' && c <= '9' || c == '_' || c == '-' ||
+		c >= 0x80 // multi-byte (CJK) treated as one run
+}
+
+// lookupWord checks user glossary, builtins, then CC-CEDICT.
+func lookupWord(low string) string {
+	userMu.RLock()
+	v, ok := userEn[low]
+	userMu.RUnlock()
+	if ok {
+		return v
+	}
+	if v := builtinEn(low); v != "" {
+		return v
+	}
+	return CedictLookupEn(low)
+}
+
+// translateCJKRun walks a CJK run, emitting the longest dictionary match
+// at each position; unmatched characters pass through unchanged.
+func translateCJKRun(run string) string {
+	var b strings.Builder
+	rs := []rune(run)
+	for i := 0; i < len(rs); {
+		matched := false
+		for l := len(rs) - i; l >= 2; l-- {
+			cand := string(rs[i : i+l])
+			if v := lookupZh(cand); v != "" {
+				if b.Len() > 0 && !strings.HasSuffix(b.String(), " ") {
+					b.WriteByte(' ')
+				}
+				b.WriteString(v)
+				i += l
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			b.WriteRune(rs[i])
+			i++
+		}
+	}
+	return b.String()
+}
+
+// IsProtected reports whether a token is technical (paths, numbers,
+// identifiers) and must survive translation verbatim.
+func IsProtected(tok string) bool {
+	// Digits-only or containing digits are technical (ports, versions).
+	hasDigit := false
+	hasAlpha := false
+	for i := 0; i < len(tok); i++ {
+		c := tok[i]
+		if c >= '0' && c <= '9' {
+			hasDigit = true
+		}
+		if c >= 'a' && c <= 'z' && c != 'a' || c >= 'A' && c <= 'Z' {
+			hasAlpha = true
+		}
+	}
+	if hasDigit {
+		return true
+	}
+	// Path/identifier shapes: contains / . _ and no spaces (it's one token).
+	if strings.ContainsAny(tok, "/_.") {
+		return true
+	}
+	_ = hasAlpha
+	return false
+}

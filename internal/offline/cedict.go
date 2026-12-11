@@ -52,8 +52,9 @@ func parseCedict() {
 			continue
 		}
 		simp := rest[:sp2]
-		// English definitions live between the first '[' and the last '/'.
-		br := strings.IndexByte(rest, '[')
+		// English definitions live between the ']' closing the pinyin and
+		// the last '/': 简体 繁體 [pinyin] /def 1/def 2/.
+		br := strings.IndexByte(rest, ']')
 		slash := strings.LastIndexByte(rest, '/')
 		if br < 0 || slash < 0 || slash <= br {
 			continue
