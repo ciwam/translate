@@ -209,8 +209,11 @@ func (a *app) mainContent(c *ui.Context, t *ui.Theme) {
 	// Debounce: schedule a frame for when auto-translate should fire, then
 	// start the translation on that frame. Arms on source edits; a new edit
 	// before the delay re-arms.
+	// AutoFocus puts the caret in the input box on launch and whenever the
+	// window regains focus with nothing else focused — the input box is the
+	// app's primary target.
 	if ui.TextArea(c, &a.source).Placeholder("输入要翻译的文本…").Height(110).
-		FontSize(13).LineHeight(1.5).Changed() {
+		FontSize(13).LineHeight(1.5).AutoFocus().Changed() {
 		a.lastEditAt = time.Now()
 		a.editArmed = true
 		c.After(autoTranslateDelay)
