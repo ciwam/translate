@@ -29,6 +29,7 @@ type app struct {
 	providerIdx  int
 	targetIdx    int
 	glossaryText string
+	offlineMode  bool
 
 	// translation state
 	source      string
@@ -75,6 +76,7 @@ func newApp(store *settings.Store) *app {
 		providerIdx:  d.ProviderIndex,
 		targetIdx:    d.TargetIndex,
 		glossaryText: d.Glossary,
+		offlineMode:  d.OfflineMode,
 	}
 }
 
@@ -117,6 +119,7 @@ func (a *app) translateFromView() {
 			Target:   tIdx,
 			APIKey:   key,
 			Glossary: glossary,
+			Offline:  a.offlineMode,
 			Log:      a.log,
 		}, src, adapter, func(delta string) {
 			mygo.RunOnMain(func() {
@@ -309,6 +312,7 @@ func (a *app) saveTarget() {
 	d.TargetIndex = a.targetIdx
 	d.ProviderIndex = a.providerIdx
 	d.Glossary = a.glossaryText
+	d.OfflineMode = a.offlineMode
 	_ = a.store.Save(d)
 }
 
@@ -365,6 +369,13 @@ func (a *app) settingsView(c *ui.Context) {
 				ui.TextArea(c, &a.glossaryText).Height(120).FontSize(13).LineHeight(1.5)
 			})
 
+			// Offline section.
+			ui.Column(c).Gap(8).Children(func() {
+				ui.Checkbox(c, &a.offlineMode, "离线模式（只使用内置词典，不调用模型）")
+				ui.Text(c, "内置 CC-CEDICT 词典（12 万+词条）与术语词典可离线查询；"+
+					"网络不可达时翻译会自动降级到离线词典。").FontSize(11).TextColor(c.Theme().TextMuted)
+			})
+
 			// Bottom bar: utilities left, main actions right — same anatomy
 			// as the page action bars.
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -400,6 +411,7 @@ func (a *app) confirmSettings() {
 	d.TargetIndex = a.targetIdx
 	d.ProviderIndex = a.providerIdx
 	d.Glossary = a.glossaryText
+	d.OfflineMode = a.offlineMode
 	_ = a.store.Save(d)
 	a.showSettings = false
 }

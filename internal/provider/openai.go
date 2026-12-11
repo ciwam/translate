@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -185,6 +186,42 @@ func (t *openaiTranslator) Translate(ctx context.Context, req Request) (<-chan E
 		}
 	}()
 	return events, cancel
+}
+
+// EndpointFor returns the chat-completions URL a provider's requests go
+// to — used for connectivity checks before translating.
+func EndpointFor(p Provider) string {
+	idx := int(p)
+	if idx < 0 || idx >= len(endpoints) {
+		idx = 0
+	}
+	return endpoints[idx].Endpoint
+}
+
+// CheckConnective probes the provider endpoint with a short TCP dial.
+// Returns nil when the endpoint is reachable within timeout, an error
+// otherwise. This distinguishes "no network" from "model answered" so the
+// caller can fall back to offline translation.
+func CheckConnective(p Provider, timeout time.Duration) error {
+	idx := int(p)
+	if idx < 0 || idx >= len(endpoints) {
+		idx = 0
+	}
+	// Strip the path, keep scheme://host for the dial.
+	ep := endpoints[idx].Endpoint
+	host := ep
+	if i := strings.Index(ep, "://"); i >= 0 {
+		host = ep[i+3:]
+	}
+	if i := strings.IndexByte(host, '/'); i >= 0 {
+		host = host[:i]
+	}
+	conn, err := net.DialTimeout("tcp", host, timeout)
+	if err != nil {
+		return err
+	}
+	conn.Close()
+	return nil
 }
 
 func (t *openaiTranslator) stream(ctx context.Context, req Request, events chan<- Event) error {

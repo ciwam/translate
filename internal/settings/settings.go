@@ -24,6 +24,7 @@ type Data struct {
 	ProviderIndex     int               `json:"providerIndex"`
 	TargetIndex       int               `json:"targetIndex"`
 	Glossary          string            `json:"glossary"`
+	OfflineMode       bool              `json:"offlineMode,omitempty"` // 只用离线词典，不调用模型
 	APIKeysByProvider map[string]string `json:"apiKeysByProvider,omitempty"` // provider index (decimal) -> base64(IV|ciphertext)
 }
 

@@ -7,7 +7,9 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"time"
 
+	"ciwang/translate/internal/offline"
 	"ciwang/translate/internal/provider"
 )
 
@@ -67,6 +69,10 @@ type Options struct {
 	// Log, when non-nil, receives a detailed trace of the run (routing,
 	// group requests/replies, per-line verdicts, rescue retries).
 	Log *Logger
+	// Offline, when true, skips the model entirely: translation resolves
+	// through the embedded dictionaries (CC-CEDICT, builtins, user
+	// glossary) or fails with a clear message.
+	Offline bool
 }
 
 // Result mirrors provider.Result for pipeline callers.
@@ -87,12 +93,44 @@ func Translate(ctx context.Context, opts Options, text string, adapter provider.
 		}
 	}
 	key := strings.Trim(opts.APIKey, " \t\r\n")
-	if key == "" {
-		return Result{Error: "请填写 API Key"}
-	}
 	src := strings.Trim(text, " \t\r\n")
 	if src == "" {
 		return Result{Error: "请输入要翻译的文本"}
+	}
+	// Load the user glossary into the offline layer so offline lookups
+	// include it (and the same glossary feeds prompts online).
+	offline.SetUserGlossary(opts.Glossary)
+	// Offline mode needs no key and no network: dictionary-only.
+	if opts.Offline && key == "" {
+		setRoute("offline(强制)")
+		tIdx := opts.Target
+		if tIdx == int(provider.AutoBidirectional) {
+			if HasCJK(src) {
+				tIdx = int(provider.English)
+			} else {
+				tIdx = int(provider.Chinese)
+			}
+		}
+		lookupFrom := src
+		if tIdx == int(provider.Chinese) {
+			lookupFrom = src // en -> zh: lookup English
+		} else {
+			lookupFrom = src // zh -> en: lookup Chinese
+		}
+		v := offline.Lookup(lookupFrom)
+		if v == "" && tIdx == int(provider.Chinese) {
+			v = offline.CedictLookupEn(lookupFrom)
+		}
+		if v == "" && tIdx == int(provider.English) {
+			v = offline.CedictLookupZh(lookupFrom)
+		}
+		if v == "" {
+			return Result{Error: "离线翻译未命中词典（仅支持词条/短语）"}
+		}
+		return Result{OK: true, Text: v}
+	}
+	if key == "" {
+		return Result{Error: "请填写 API Key"}
 	}
 	if opts.Log != nil {
 		opts.Log.Infof("开始翻译: %d 字节, provider=%s, target=%s",
@@ -174,6 +212,62 @@ func Translate(ctx context.Context, opts Options, text string, adapter provider.
 	}
 
 	filter := filters[pIdx]
+
+	// Offline translation: a whole-input dictionary lookup (builtins + user
+	// glossary + CC-CEDICT). Used verbatim when the user forced offline
+	// mode, or as the network-down fallback; also serves short single-word
+	// inputs instantly before any network call. Only word/short-phrase
+	// inputs qualify — sentence-shaped text needs the model.
+	offlineResult := func(from string) (Result, bool) {
+		var text string
+		switch {
+		case tIdx == int(provider.Chinese):
+			text = from // en -> zh: lookup English
+		case tIdx == int(provider.English):
+			text = src // zh -> en: lookup Chinese
+		default:
+			return Result{}, false
+		}
+		v := offline.Lookup(text)
+		if v == "" && tIdx == int(provider.Chinese) {
+			v = offline.CedictLookupEn(text)
+		}
+		if v == "" && tIdx == int(provider.English) {
+			v = offline.CedictLookupZh(text)
+		}
+		if v == "" {
+			return Result{}, false
+		}
+		return Result{OK: true, Text: v}, true
+	}
+	if opts.Offline {
+		setRoute("offline(强制)")
+		if r, ok := offlineResult(src); ok {
+			return r
+		}
+		return Result{Error: "离线翻译未命中词典（仅支持词条/短语）"}
+	}
+	if len(src) <= 40 {
+		// Instant path: single words and short phrases resolve from the
+		// dictionary without a network round-trip.
+		if r, ok := offlineResult(src); ok {
+			setRoute("offline(词条直查)")
+			return r
+		}
+	}
+	// Network gate: probe the endpoint before building the request. When
+	// unreachable, fall back to the dictionary instead of hanging through
+	// timeouts.
+	if err := provider.CheckConnective(provider.Provider(opts.Provider), 1500*time.Millisecond); err != nil {
+		setRoute("offline(网络不可达)")
+		if opts.Log != nil {
+			opts.Log.Warnf("网络不可达（%v），尝试离线翻译", err)
+		}
+		if r, ok := offlineResult(src); ok {
+			return r
+		}
+		return Result{Error: "网络不可达，且离线词典未命中（仅支持词条/短语）"}
+	}
 
 	emitProse := func(raw string) Result {
 		res := strings.Trim(raw, " \t\r\n")

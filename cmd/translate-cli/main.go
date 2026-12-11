@@ -49,6 +49,7 @@ type request struct {
 	Text     string `json:"text"`
 	Glossary string `json:"glossary"`
 	APIKey   string `json:"api_key"`
+	Offline  bool   `json:"offline"`
 }
 
 type response struct {
@@ -114,6 +115,7 @@ func main() {
 		Target:   tgt,
 		APIKey:   apiKey,
 		Glossary: req.Glossary,
+		Offline:  req.Offline,
 		Log:      log,
 	}, req.Text, adapter, nil, &route)
 	elapsed := time.Since(start).Milliseconds()
