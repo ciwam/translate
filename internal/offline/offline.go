@@ -171,15 +171,19 @@ func Lookup(text string) string {
 	if v := CedictLookupEn(low); v != "" {
 		return v
 	}
-	// Word-by-word fallback for multi-word English phrases.
+	// Word-by-word fallback for SHORT multi-word English phrases (≤6
+	// words): an offline lookup aid ("deployment failed" → "部署 失败").
+	// Full sentences are NOT translated word-by-word — the result reads
+	// as garbage ("characters" → "品质"); they fail with a clear message
+	// instead. Stopwords (is/the/of…) are glue: skipped, not looked up.
 	words := strings.Fields(low)
-	if len(words) < 2 || len(words) > 8 {
+	if len(words) < 2 || len(words) > 6 {
 		return ""
 	}
 	var parts []string
 	for _, w := range words {
 		w = strings.Trim(w, ".,;:!?()[]'\"")
-		if w == "" {
+		if w == "" || stopwords[w] {
 			continue
 		}
 		if v, ok := userEn[w]; ok {
@@ -194,9 +198,30 @@ func Lookup(text string) string {
 			parts = append(parts, v)
 			continue
 		}
+		// Plural fallback: CEDICT lists singular forms ("character",
+		// not "characters").
+		if strings.HasSuffix(w, "s") && len(w) > 3 {
+			if v := CedictLookupEn(w[:len(w)-1]); v != "" {
+				parts = append(parts, v)
+				continue
+			}
+		}
 		return "" // one unknown word: no confident offline answer
 	}
+	if len(parts) == 0 {
+		return ""
+	}
 	return strings.Join(parts, " ")
+}
+
+// stopwords are English function words with no dictionary meaning for
+// word-by-word offline assembly.
+var stopwords = map[string]bool{
+	"is": true, "are": true, "was": true, "were": true, "be": true,
+	"the": true, "a": true, "an": true, "of": true, "to": true,
+	"in": true, "on": true, "at": true, "for": true, "with": true,
+	"and": true, "or": true, "but": true, "not": true, "it": true,
+	"this": true, "that": true, "too": true, "very": true, "so": true,
 }
 
 func builtinEn(low string) string {

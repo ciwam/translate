@@ -216,6 +216,10 @@ func CheckConnective(p Provider, timeout time.Duration) error {
 	if i := strings.IndexByte(host, '/'); i >= 0 {
 		host = host[:i]
 	}
+	// Dial needs an explicit port; HTTPS endpoints default to 443.
+	if !strings.Contains(host, ":") {
+		host += ":443"
+	}
 	conn, err := net.DialTimeout("tcp", host, timeout)
 	if err != nil {
 		return err
