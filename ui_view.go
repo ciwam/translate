@@ -52,6 +52,10 @@ type app struct {
 	quotaExhausted bool
 	showQuotaAlert bool
 
+	// netDownToast: a network probe failed and translation fell back to
+	// the offline dictionary — the view shows a 3-second toast once.
+	netDownToast bool
+
 	// panel edit-in-progress keys, keyed by provider index. Switching the
 	// model moves the field's text to the provider it belongs to.
 	panelKeys       map[int]string
@@ -121,6 +125,15 @@ func (a *app) translateFromView() {
 			Glossary: glossary,
 			Offline:  a.offlineMode,
 			Log:      a.log,
+			NetDown: func() {
+				// Fires once per outage episode (a minute of continued
+				// failure re-fires). Show a 3s toast: switching to the
+				// offline dictionary.
+				mygo.RunOnMain(func() {
+					a.netDownToast = true
+					win.Invalidate()
+				})
+			},
 		}, src, adapter, func(delta string) {
 			mygo.RunOnMain(func() {
 				if a.generation != gen {
@@ -205,6 +218,19 @@ func (a *app) view(c *ui.Context) {
 
 	a.settingsView(c)
 	a.quotaAlertView(c)
+
+	// Network-down toast: shows for 3s when a translation fell back to
+	// the offline dictionary because the network was unreachable. The
+	// flag resets so the next episode (after the 1-minute quiet window)
+	// shows it again.
+	if a.netDownToast {
+		a.netDownToast = false
+		c.AddToast(ui.Toast{
+			Title:       "网络不可达，已切换离线词典",
+			Description: "本次翻译使用离线词典完成",
+			Timeout:     3 * time.Second,
+		})
+	}
 }
 
 func (a *app) mainContent(c *ui.Context, t *ui.Theme) {

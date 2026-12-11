@@ -73,6 +73,31 @@ type Options struct {
 	// through the embedded dictionaries (CC-CEDICT, builtins, user
 	// glossary) or fails with a clear message.
 	Offline bool
+	// NetDown, when non-nil, fires once when a probe finds the network
+	// down — episode semantics: repeated failures within a minute stay
+	// silent; a new failure after recovery, or a minute of continued
+	// failure, notifies again.
+	NetDown func()
+}
+
+// netDownMu guards the episode tracker below.
+var netDownMu sync.Mutex
+var netDownLastNotify time.Time
+
+// netDownNotify applies the notification episode rules and calls
+// opts.NetDown when appropriate.
+func netDownNotify(opts Options) {
+	if opts.NetDown == nil {
+		return
+	}
+	netDownMu.Lock()
+	defer netDownMu.Unlock()
+	now := time.Now()
+	if !netDownLastNotify.IsZero() && now.Sub(netDownLastNotify) < time.Minute {
+		return // same episode, notified recently — stay quiet
+	}
+	netDownLastNotify = now
+	opts.NetDown()
 }
 
 // Result mirrors provider.Result for pipeline callers.
@@ -257,12 +282,15 @@ func Translate(ctx context.Context, opts Options, text string, adapter provider.
 	}
 	// Network gate: probe the endpoint before building the request. When
 	// unreachable, fall back to the dictionary instead of hanging through
-	// timeouts.
+	// timeouts. NetDown, when non-nil, is called ONCE per network-outage
+	// episode (first failed probe) so the UI can notify; a minute of
+	// continued outage re-arms it for the next notification.
 	if err := provider.CheckConnective(provider.Provider(opts.Provider), 1500*time.Millisecond); err != nil {
 		setRoute("offline(网络不可达)")
 		if opts.Log != nil {
 			opts.Log.Warnf("网络不可达（%v），尝试离线翻译", err)
 		}
+		netDownNotify(opts)
 		if r, ok := offlineResult(src); ok {
 			return r
 		}
